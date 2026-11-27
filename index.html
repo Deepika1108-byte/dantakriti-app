@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>DantAKriti</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="DantAKriti"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0f1530">
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<header class="top"><img src="img/logo.png" alt="DantAKriti" class="lg"><div><b>DantAKriti</b><small>Dental carving assessment · prototype</small></div></header>
+<main id="app"></main>
+<nav class="tabs">
+ <button data-go="home">Home</button><button data-go="learn">Learn</button>
+ <button data-go="practical">Practical</button><button data-go="perf">Progress</button>
+</nav>
+<script src="measure.js"></script>
+<script src="app.js"></script>
+<script>if("serviceWorker"in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{})</script></body></html>

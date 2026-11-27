@@ -1,0 +1,22 @@
+:root{--cy:#1CB5E0;--vi:#8B5CF6;--pk:#F0457F;--bg:#0f1530;--card:#1a2247;--tx:#eef1ff;--mu:#9aa6d6}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,sans-serif;padding-top:env(safe-area-inset-top)}
+.top{display:flex;gap:12px;align-items:center;padding:12px 16px;background:linear-gradient(90deg,var(--cy),var(--vi),var(--pk))}
+.top .lg{width:44px;height:44px;object-fit:contain;background:#0f1530;border-radius:12px;padding:3px}
+.top b{font-size:20px;display:block}.top small{opacity:.9}
+main{padding:16px 16px 96px}
+h2{margin:.2em 0 .6em}.card{background:var(--card);border-radius:16px;padding:14px;margin:0 0 12px}
+.card h3{margin:0 0 4px}.card p{margin:0;color:var(--mu);font-size:14px}
+.btn{display:block;width:100%;border:0;border-radius:12px;padding:14px;font-size:16px;font-weight:600;color:#fff;background:linear-gradient(90deg,var(--cy),var(--vi));margin-top:10px}
+.btn.alt{background:var(--card);border:1px solid var(--vi)}
+.tabs{position:fixed;bottom:0;left:0;right:0;display:flex;background:#0b1026;border-top:1px solid #2a3470;padding-bottom:env(safe-area-inset-bottom)}
+.tabs button{flex:1;padding:14px 4px;background:none;border:0;color:var(--mu);font-size:14px}.tabs button.on{color:var(--cy);font-weight:700}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.seg{display:flex;gap:8px;margin:8px 0}.seg button{flex:1;padding:12px;border-radius:12px;border:1px solid #2a3470;background:var(--card);color:var(--tx)}
+.seg button.on{border-color:var(--cy);background:#12365a}
+.pv{width:100%;max-height:340px;object-fit:contain;border-radius:12px;background:#000;margin:8px 0}
+.score{font-size:64px;font-weight:800;text-align:center;background:linear-gradient(90deg,var(--cy),var(--pk));-webkit-background-clip:text;background-clip:text;color:transparent}
+.demo{display:inline-block;background:var(--pk);color:#fff;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px 4px;border-bottom:1px solid #2a3470;text-align:left}
+.bar{height:10px;border-radius:5px;background:#2a3470;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--cy),var(--pk))}
+.muted{color:var(--mu);font-size:13px}a{color:var(--cy)}input[type=file]{display:none}
+.foot{text-align:center;margin-top:20px}.foot img{height:40px;background:#fff;border-radius:8px;padding:4px}
