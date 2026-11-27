@@ -21,3 +21,5 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px 4px;b
 .muted{color:var(--mu);font-size:13px}a{color:var(--cy)}input[type=file]{display:none}
 .foot{text-align:center;margin-top:20px}.foot img{height:40px;background:#fff;border-radius:8px;padding:4px}
 select{width:100%;padding:12px;border-radius:12px;border:1px solid #2a3470;background:#0f1530;color:#eef1ff;font-size:16px}
+
+.bk{background:rgba(15,21,48,.55);color:#fff;border:0;border-radius:12px;width:40px;height:44px;font-size:30px;line-height:1;cursor:pointer;padding:0 0 4px}

@@ -2,10 +2,26 @@
 // Segmentation here is a simple colour-distance method (plain background assumed), not the U2-Net model.
 const BLOCK_W_MM=13, MAXD=640;
 function loadImage(src){return new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src})}
-function toRGB(img,maxd=MAXD){let s=Math.min(1,maxd/Math.max(img.naturalWidth,img.naturalHeight));const w=Math.max(1,Math.round(img.naturalWidth*s)),h=Math.max(1,Math.round(img.naturalHeight*s));
- const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,w,h);return {w,h,d:x.getImageData(0,0,w,h).data}}
+function toRGB(img,maxd=MAXD){let s=Math.min(1,maxd/Math.max(img.naturalWidth,img.naturalHeight));const w0=Math.max(1,Math.round(img.naturalWidth*s)),h0=Math.max(1,Math.round(img.naturalHeight*s));
+ const c=document.createElement('canvas');c.width=w0;c.height=h0;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,w0,h0);const full=x.getImageData(0,0,w0,h0).data;
+ // strip black letterbox bars (screenshots / video frames): rows or columns that are nearly black everywhere
+ const rowDark=y=>{for(let xx=0;xx<w0;xx+=2){const i=(y*w0+xx)*4;if(Math.max(full[i],full[i+1],full[i+2])>=30)return false}return true};
+ const colDark=xx=>{for(let y=0;y<h0;y+=2){const i=(y*w0+xx)*4;if(Math.max(full[i],full[i+1],full[i+2])>=30)return false}return true};
+ let y0=0,y1=h0,x0=0,x1=w0;while(y0<y1-10&&rowDark(y0))y0++;while(y1>y0+10&&rowDark(y1-1))y1--;while(x0<x1-10&&colDark(x0))x0++;while(x1>x0+10&&colDark(x1-1))x1--;
+ const w=x1-x0,h=y1-y0,d=new Uint8ClampedArray(w*h*4);
+ for(let y=0;y<h;y++){const so=((y+y0)*w0+x0)*4;d.set(full.subarray(so,so+w*4),y*w*4)}
+ return {w,h,d}}
 function med(a){a.sort((x,y)=>x-y);return a[a.length>>1]}
-function segment({w,h,d}){
+function segment(rgbImg){
+ const {w,h,d}=rgbImg;
+ let m=segmentChroma(rgbImg);
+ const bad=mk=>{if(!mk)return true;let n=0,x0=w,x1=0,y0=h,y1=0;for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(mk[y*w+x]){n++;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+  return n/(w*h)>.4||((x1-x0)>.9*w&&(y1-y0)>.9*h)};
+ if(bad(m)){ // fallback: yellow wax on a neutral background -> use yellowness (R+G)/2-B
+  const dist=new Float32Array(w*h);let mx=0;for(let i=0;i<w*h;i++){const v=Math.max(0,(d[i*4]+d[i*4+1])/2-d[i*4+2]);dist[i]=v;if(v>mx)mx=v}
+  if(mx>=25){const m2=maskFromDist(dist,mx,w,h);if(!bad(m2))m=m2}}
+ return bad(m)?null:m}
+function segmentChroma({w,h,d}){
  const R=[],G=[],B=[];const add=(x,y)=>{const i=(y*w+x)*4;R.push(d[i]);G.push(d[i+1]);B.push(d[i+2])};
  const t=Math.max(2,Math.round(Math.min(w,h)*.015));
  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(x<t||y<t||x>=w-t||y>=h-t)add(x,y);
@@ -14,6 +30,8 @@ function segment({w,h,d}){
  for(let i=0;i<w*h;i++){const r=d[i*4],g=d[i*4+1],b=d[i*4+2];const k=(r*bg[0]+g*bg[1]+b*bg[2])/bb; // shadows = scaled background -> ~0 residual
   const dr=r-k*bg[0],dg=g-k*bg[1],db=b-k*bg[2];const v=Math.sqrt(dr*dr+dg*dg+db*db);dist[i]=v;if(v>mx)mx=v}
  if(mx<12)return null;
+ return maskFromDist(dist,mx,w,h)}
+function maskFromDist(dist,mx,w,h){
  const hist=new Float64Array(256);for(let i=0;i<dist.length;i++)hist[Math.min(255,Math.floor(dist[i]/mx*255))]++;
  let tot=dist.length,sum=0;for(let i=0;i<256;i++)sum+=i*hist[i];let wb=0,sb=0,best=0,thr=0;
  for(let i=0;i<256;i++){wb+=hist[i];if(!wb)continue;const wf=tot-wb;if(!wf)break;sb+=i*hist[i];const m1=sb/wb,m2=(sum-sb)/wf,v=wb*wf*(m1-m2)*(m1-m2);if(v>best){best=v;thr=i}}
@@ -109,17 +127,20 @@ function findMarks(im){
  const sm=new Float64Array(H);for(let y=1;y<H-1;y++)sm[y]=(dev[y-1]+dev[y]*2+dev[y+1])/4;
  const med=medianOf(sm.slice(edge,H-edge)),thr=Math.max(1.2,med*3),peaks=[];
  for(let y=edge+1;y<H-edge-1;y++)if(sm[y]>thr&&sm[y]>=sm[y-1]&&sm[y]>=sm[y+1])peaks.push([y,sm[y]]);
- peaks.sort((a,b)=>b[1]-a[1]);const pick=[];for(const p of peaks){if(pick.every(q=>Math.abs(q[0]-p[0])>H*.06))pick.push(p);if(pick.length===2)break}
- if(pick.length<2)return null;return {rows:pick.map(p=>p[0]).sort((a,b)=>a-b),L,R:Rr,H}}
-async function analyseMarks(src,view,flip,opts){
+ peaks.sort((a,b)=>b[1]-a[1]);const pick=[];for(const p of peaks){if(pick.every(q=>Math.abs(q[0]-p[0])>H*.04))pick.push(p);if(pick.length===8)break}
+ if(pick.length<2)return null;return {cands:pick.map(p=>p[0]),L,R:Rr,H}}
+async function analyseMarks(src,view,flip,opts){opts=opts||{};
  const img=await loadImage(src),rgb=toRGB(img,1400),m=segment(rgb);if(!m)return {error:'No block found in the photo. Use a plain, even background.'};
  const d=new Uint8ClampedArray(rgb.w*rgb.h*3);for(let i=0;i<rgb.w*rgb.h;i++){d[i*3]=rgb.d[i*4];d[i*3+1]=rgb.d[i*4+1];d[i*3+2]=rgb.d[i*4+2]}
  let up=upright(crop({w:rgb.w,h:rgb.h,m,d}));
  // block width -> scale
  const [L0,R0]=edges(up);const widths=Array.from(R0,(v,i)=>v-L0[i]).filter(v=>v>0);const bw=medianOf(widths);if(bw<5)return {error:'Could not read the block. Try another photo.'};
- const k=BLOCK_W_MM/bw;let f=findMarks(up);if(!f)return {error:'Could not find the two marked lines on the block. Mark them clearly and photograph the block face-on in even light.'};
- // top = the end nearer the first mark
- let rows=f.rows.slice();if(rows[0]>up.h-rows[1]){up=flipV(up);const g=findMarks(up);if(!g)return {error:'Could not find the two marked lines on the block.'};f=g;rows=f.rows}
+ const k=BLOCK_W_MM/bw;const f=findMarks(up);if(!f)return {error:'Could not find the two marked lines on the block. Mark them clearly and photograph the block face-on in even light.'};
+ // candidate lines -> pick the pair (and block orientation) closest to the expected crown-root and total-length positions
+ const e1=opts.crownRef,e2=opts.crownRef+opts.rootRef;let best=null;
+ for(const flip of [false,true]){const pos=f.cands.map(r=>(flip?up.h-r:r)*k);for(const a of pos)for(const b2 of pos){if(b2<=a+1)continue;const c=Math.abs(a-e1)/e1+Math.abs(b2-e2)/e2;if(!best||c<best.c)best={c,a,b2,flip}}}
+ if(!best)return {error:'Could not find the two marked lines on the block.'};
+ if(best.flip)up=flipV(up);const rows=[best.a/k,best.b2/k];
  const crownMark=rows[0]*k,totalMark=rows[1]*k,blockLen=up.h*k;
  return {marks:{crownMark,totalMark,blockLen,rows,H:up.h},overlay:drawMarks(up,rows,k,view,flip,{crownMark,totalMark,blockLen})}}
 function drawMarks(im,rows,k,view,flip,v){const hgt=600,s=hgt/im.h,pad=200,PL=30,W=Math.round(im.w*s)+PL+pad,Hh=hgt+20;

@@ -69,7 +69,7 @@ return `<h2>Progress</h2><div class="card"><h3>${h.length} submissions · averag
 (h.slice().reverse().map(x=>`<div class="card"><div class="row"><b>${x.score.toFixed(1)} / 10</b><span class="muted">${x.tooth?toothName(x.tooth)+' · ':''}${x.stage!=null?(x.stage==0?'Markings':'Step '+x.stage)+' · ':''}${x.view=='MD'?'Facial':'Proximal'} · ${x.date}</span></div><div class="bar"><i style="width:${x.score*10}%"></i></div></div>`).join('')||'<p class="muted">No submissions yet.</p>')+
 (h.length?'<button class="btn alt" id="clr">Clear history</button>':'')}
 };
-function go(v){S.cur=v;$('#app').innerHTML=screens[v]();document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.go==(v=='result'?'practical':v)));bind();scrollTo(0,0)}
+function go(v,back){if(!back&&v!==S.cur&&S.cur){(S.stack=S.stack||[]).push(S.cur);try{history.pushState({n:S.stack.length},'')}catch(e){}}S.cur=v;const bk=document.getElementById('back');if(bk)bk.hidden=!(S.stack&&S.stack.length);$('#app').innerHTML=screens[v]();document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.go==(v=='result'?'practical':v)));bind();scrollTo(0,0)}
 function hashStr(s){let h=7;for(let i=0;i<s.length;i+=97)h=(h*31+s.charCodeAt(i))>>>0;return h}
 function score(r,view,root){const ref=refFor(S.tooth,view),wl=view=='MD'?'M–D':'B–L';
  let rows=[[wl+' max crown width',ref.w,r.maxw],[wl+' width at cervix',ref.cerv,r.cervix]];if(!root)rows.unshift(['Crown length',ref.len,r.length]);
@@ -86,7 +86,7 @@ function bind(){
  document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{S.view=b.dataset.v;go('practical')});
  const f=$('#f');if(f)f.onchange=e=>{const file=e.target.files[0];if(!file)return;const rd=new FileReader();rd.onload=()=>{S.photo=rd.result;S.err='';go('practical')};rd.readAsDataURL(file)};
  const g=$('#go');if(g)g.onclick=async()=>{if(!S.photo||S.busy)return;S.busy=true;S.err='';go('practical');
-  try{if(S.stage==0){const rf=refFor(S.tooth,S.view);try{const a=await analyseMarks(S.photo,S.view,S.flip);S.busy=false;if(a.error){S.err=a.error;return go('practical')}
+  try{if(S.stage==0){const rf=refFor(S.tooth,S.view);try{const a=await analyseMarks(S.photo,S.view,S.flip,{crownRef:rf.len,rootRef:rf.root});S.busy=false;if(a.error){S.err=a.error;return go('practical')}
    const rows=[['Crown–root mark (from top)',rf.len,a.marks.crownMark],['Total length mark (crown + root)',rf.len+rf.root,a.marks.totalMark]].map(x=>[x[0],x[1],x[2].toFixed(1),(Math.abs(x[2]-x[1])/x[1]*100).toFixed(1)]);
    const err=rows.reduce((q,x)=>q+ +x[3],0)/rows.length;S.res={score:Math.min(10,Math.max(0,Math.round((10-err/10)*2)/2)),rows,checks:[['Block length (38 mm block)',a.marks.blockLen.toFixed(1)+' mm',Math.abs(a.marks.blockLen-38)<=4]],view:S.view,tooth:S.tooth,stage:S.stage,overlay:a.overlay,marks:true};
    const h=store.get('hist',[]);h.push({score:S.res.score,view:S.view,tooth:S.tooth,stage:S.stage,date:new Date().toLocaleDateString()});store.set('hist',h);return go('result')}catch(e){S.busy=false;S.err='Could not read this photo. Try another one.';return go('practical')}}
@@ -95,4 +95,7 @@ function bind(){
   catch(e){S.busy=false;S.err='Could not read this photo. Try another one.';go('practical')}};
  const c=$('#clr');if(c)c.onclick=()=>{store.set('hist',[]);go('perf')};
 }
+function goBack(){if(S.stack&&S.stack.length){S.busy=false;go(S.stack.pop(),true)}}
+window.addEventListener('popstate',goBack);
+const bkb=document.getElementById('back');if(bkb)bkb.onclick=()=>{if(S.stack&&S.stack.length){try{history.back()}catch(e){goBack()}}};
 go('home');
