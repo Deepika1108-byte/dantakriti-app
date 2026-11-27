@@ -6,7 +6,7 @@
 main{padding:16px 16px 96px}
 h2{margin:.2em 0 .6em}.card{background:var(--card);border-radius:16px;padding:14px;margin:0 0 12px}
 .card h3{margin:0 0 4px}.card p{margin:0;color:var(--mu);font-size:14px}
-.btn{display:block;width:100%;border:0;border-radius:12px;padding:14px;font-size:16px;font-weight:600;color:#fff;background:linear-gradient(90deg,var(--cy),var(--vi));margin-top:10px}
+.btn{text-decoration:none;text-align:center;display:block;width:100%;border:0;border-radius:12px;padding:14px;font-size:16px;font-weight:600;color:#fff;background:linear-gradient(90deg,var(--cy),var(--vi));margin-top:10px}
 .btn.alt{background:var(--card);border:1px solid var(--vi)}
 .tabs{position:fixed;bottom:0;left:0;right:0;display:flex;background:#0b1026;border-top:1px solid #2a3470;padding-bottom:env(safe-area-inset-bottom)}
 .tabs button{flex:1;padding:14px 4px;background:none;border:0;color:var(--mu);font-size:14px}.tabs button.on{color:var(--cy);font-weight:700}
@@ -20,3 +20,4 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px 4px;b
 .bar{height:10px;border-radius:5px;background:#2a3470;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--cy),var(--pk))}
 .muted{color:var(--mu);font-size:13px}a{color:var(--cy)}input[type=file]{display:none}
 .foot{text-align:center;margin-top:20px}.foot img{height:40px;background:#fff;border-radius:8px;padding:4px}
+select{width:100%;padding:12px;border-radius:12px;border:1px solid #2a3470;background:#0f1530;color:#eef1ff;font-size:16px}

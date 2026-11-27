@@ -2,7 +2,7 @@
 // Segmentation here is a simple colour-distance method (plain background assumed), not the U2-Net model.
 const BLOCK_W_MM=13, MAXD=640;
 function loadImage(src){return new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src})}
-function toRGB(img){let s=Math.min(1,MAXD/Math.max(img.naturalWidth,img.naturalHeight));const w=Math.max(1,Math.round(img.naturalWidth*s)),h=Math.max(1,Math.round(img.naturalHeight*s));
+function toRGB(img,maxd=MAXD){let s=Math.min(1,maxd/Math.max(img.naturalWidth,img.naturalHeight));const w=Math.max(1,Math.round(img.naturalWidth*s)),h=Math.max(1,Math.round(img.naturalHeight*s));
  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,w,h);return {w,h,d:x.getImageData(0,0,w,h).data}}
 function med(a){a.sort((x,y)=>x-y);return a[a.length>>1]}
 function segment({w,h,d}){
@@ -80,16 +80,53 @@ function drawOverlay(im,r,view,flip){const hgt=600,s=hgt/im.h,pad=190,PL=30,W=Ma
  const wr=r.widest_row;line(X(r.L[wr]),Y(wr),X(r.R[wr]),Y(wr),'#0a0');
  const tag=(xx,yy,t,col)=>{x.fillStyle=col;x.font='bold 17px sans-serif';x.fillText(t,xx,yy+6)};
  tag(X(r.L[wr])-18,Y(wr),ends[0],'#080');tag(X(r.R[wr])+5,Y(wr),ends[1],'#080');
- const br=Math.floor(r.bt*.93);line(X(r.L[br]),Y(br),X(r.R[br]),Y(br),'#06c');tag(X(r.L[br])-18,Y(br),ends[0],'#06c');tag(X(r.R[br])+5,Y(br),ends[1],'#06c');x.font='bold 15px sans-serif';
+ const br=r.cervRow!=null?Math.round(r.cervRow):Math.floor(r.bt*.93);line(X(r.L[br]),Y(br),X(r.R[br]),Y(br),'#06c');tag(X(r.L[br])-18,Y(br),ends[0],'#06c');tag(X(r.R[br])+5,Y(br),ends[1],'#06c');x.font='bold 15px sans-serif';
  const rows=[...im.m.keys()],top=(()=>{for(let y=0;y<im.h;y++)for(let xx=0;xx<im.w;xx++)if(im.m[y*im.w+xx])return y;return 0})();
  const cx=X((r.L[wr]+r.R[wr])/2);line(cx,Y(top),cx,Y(r.bt),'#e8a800');
- const lab=[[Y(wr)+5,`${wl} max ${r.maxw.toFixed(1)} mm`,'#080'],[Y(br)+22,`${wl} cervix ${r.cervix.toFixed(1)} mm`,'#06c'],[Y((top+r.bt)/2),`Length ${r.length.toFixed(1)} mm`,'#b80']].sort((a,b)=>a[0]-b[0]);
- for(let i=1;i<3;i++)lab[i][0]=Math.max(lab[i][0],lab[i-1][0]+24);
+ const lab=[[Y(wr)+5,`${wl} max ${r.maxw.toFixed(1)} mm`,'#080'],[Y(br)+22,`${wl} cervix ${r.cervix.toFixed(1)} mm`,'#06c'],[Y((top+r.bt)/2),r.cervRow!=null?`Carved ${(r.bt*r.k).toFixed(1)} mm`:`Length ${r.length.toFixed(1)} mm`,'#b80'],[Y((r.bt+im.h)/2)-10,`Base left ${r.baseLeft.toFixed(1)} mm`,'#a33']].sort((a,b)=>a[0]-b[0]);
+ for(let i=1;i<lab.length;i++)lab[i][0]=Math.max(lab[i][0],lab[i-1][0]+24);
  for(const [y,t,col] of lab){x.fillStyle=col;x.fillText(t,tx,Math.min(y,Hh-8))}
  return c.toDataURL('image/jpeg',.9)}
-async function analyse(src,view,flip){
+async function analyse(src,view,flip,opts={}){
  const img=await loadImage(src),rgb=toRGB(img),m=segment(rgb);if(!m)return {error:'No carving found in the photo. Use a plain, even background.'};
  const d=new Uint8ClampedArray(rgb.w*rgb.h*3);for(let i=0;i<rgb.w*rgb.h;i++){d[i*3]=rgb.d[i*4];d[i*3+1]=rgb.d[i*4+1];d[i*3+2]=rgb.d[i*4+2]}
  const up=upright(crop({w:rgb.w,h:rgb.h,m,d})),r=measureTooth(up);
  if(!r)return {error:'Could not find the wax block. Make sure the whole block is visible at the bottom of the photo, with no shadow touching it.'};
+ r.baseLeft=(up.h-r.bt)*r.k;
+ if(opts.root){const cr=opts.crownRef/r.k;if(cr>=r.bt-2)return {error:'The carved part is shorter than the crown length for this tooth. Check the stage, tooth and photo.'};
+  const wd=Array.from(r.R,(v,i)=>v-r.L[i]);let w=Math.floor(.02*up.h)+1,wr=1,wm=-1;for(let i=1;i<cr;i++)if(wd[i]>wm){wm=wd[i];wr=i}
+  r.widest_row=wr;r.maxw=wm*r.k;r.cervRow=cr;r.cervix=medianOf(wd.slice(Math.max(0,Math.floor(cr-w)),Math.min(wd.length,Math.ceil(cr+w))))*r.k;r.length=opts.crownRef;r.rootCarved=(r.bt-cr)*r.k}
  return {r,overlay:drawOverlay(up,r,view,flip)}}
+
+// ---- Stages 1-2: measure the marked lines on the (uncarved) block -------------------------
+function findMarks(im){
+ const H=im.h,L=new Float64Array(H),Rr=new Float64Array(H),lum=new Float64Array(H);
+ for(let y=0;y<H;y++){let a=-1,b=-1;for(let x=0;x<im.w;x++)if(im.m[y*im.w+x]){if(a<0)a=x;b=x}
+  if(a<0){lum[y]=NaN;continue}const x0=Math.round(a+(b-a)*.2),x1=Math.round(b-(b-a)*.2);let sum=0,n=0;
+  for(let x=x0;x<=x1;x++){const i=(y*im.w+x)*3;sum+=.3*im.d[i]+.59*im.d[i+1]+.11*im.d[i+2];n++}lum[y]=n?sum/n:NaN;L[y]=a;Rr[y]=b+1}
+ const edge=Math.round(H*.06),w=Math.max(3,Math.round(H*.04)),dev=new Float64Array(H);
+ for(let y=edge;y<H-edge;y++){let s=0,n=0;for(let k=-w;k<=w;k++){if(Math.abs(k)<2)continue;const v=lum[y+k];if(!isNaN(v)){s+=v;n++}}dev[y]=n?Math.abs(lum[y]-s/n):0}
+ const sm=new Float64Array(H);for(let y=1;y<H-1;y++)sm[y]=(dev[y-1]+dev[y]*2+dev[y+1])/4;
+ const med=medianOf(sm.slice(edge,H-edge)),thr=Math.max(1.2,med*3),peaks=[];
+ for(let y=edge+1;y<H-edge-1;y++)if(sm[y]>thr&&sm[y]>=sm[y-1]&&sm[y]>=sm[y+1])peaks.push([y,sm[y]]);
+ peaks.sort((a,b)=>b[1]-a[1]);const pick=[];for(const p of peaks){if(pick.every(q=>Math.abs(q[0]-p[0])>H*.06))pick.push(p);if(pick.length===2)break}
+ if(pick.length<2)return null;return {rows:pick.map(p=>p[0]).sort((a,b)=>a-b),L,R:Rr,H}}
+async function analyseMarks(src,view,flip,opts){
+ const img=await loadImage(src),rgb=toRGB(img,1400),m=segment(rgb);if(!m)return {error:'No block found in the photo. Use a plain, even background.'};
+ const d=new Uint8ClampedArray(rgb.w*rgb.h*3);for(let i=0;i<rgb.w*rgb.h;i++){d[i*3]=rgb.d[i*4];d[i*3+1]=rgb.d[i*4+1];d[i*3+2]=rgb.d[i*4+2]}
+ let up=upright(crop({w:rgb.w,h:rgb.h,m,d}));
+ // block width -> scale
+ const [L0,R0]=edges(up);const widths=Array.from(R0,(v,i)=>v-L0[i]).filter(v=>v>0);const bw=medianOf(widths);if(bw<5)return {error:'Could not read the block. Try another photo.'};
+ const k=BLOCK_W_MM/bw;let f=findMarks(up);if(!f)return {error:'Could not find the two marked lines on the block. Mark them clearly and photograph the block face-on in even light.'};
+ // top = the end nearer the first mark
+ let rows=f.rows.slice();if(rows[0]>up.h-rows[1]){up=flipV(up);const g=findMarks(up);if(!g)return {error:'Could not find the two marked lines on the block.'};f=g;rows=f.rows}
+ const crownMark=rows[0]*k,totalMark=rows[1]*k,blockLen=up.h*k;
+ return {marks:{crownMark,totalMark,blockLen,rows,H:up.h},overlay:drawMarks(up,rows,k,view,flip,{crownMark,totalMark,blockLen})}}
+function drawMarks(im,rows,k,view,flip,v){const hgt=600,s=hgt/im.h,pad=200,PL=30,W=Math.round(im.w*s)+PL+pad,Hh=hgt+20;
+ const c=document.createElement('canvas');c.width=W;c.height=Hh;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,Hh);
+ const src=document.createElement('canvas');src.width=im.w;src.height=im.h;const sx=src.getContext('2d'),id=sx.createImageData(im.w,im.h);
+ for(let i=0;i<im.w*im.h;i++){id.data[i*4]=im.d[i*3];id.data[i*4+1]=im.d[i*3+1];id.data[i*4+2]=im.d[i*3+2];id.data[i*4+3]=255}sx.putImageData(id,0,0);
+ x.drawImage(src,PL,10,Math.round(im.w*s),hgt);const Y=t=>t*s+10;x.lineWidth=2;x.font='bold 15px sans-serif';
+ const mk=(y,col,t)=>{x.strokeStyle=col;x.beginPath();x.moveTo(PL,Y(y));x.lineTo(W-pad,Y(y));x.stroke();x.fillStyle=col;x.fillText(t,W-pad+8,Y(y)+5)};
+ mk(0,'#e8a800','Top of block (incisal end)');mk(rows[0],'#06c',`Crown–root mark ${v.crownMark.toFixed(1)} mm`);mk(rows[1],'#080',`Total length mark ${v.totalMark.toFixed(1)} mm`);mk(im.h-1,'#e11',`Block length ${v.blockLen.toFixed(1)} mm`);
+ return c.toDataURL('image/jpeg',.9)}
